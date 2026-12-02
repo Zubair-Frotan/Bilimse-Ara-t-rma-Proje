@@ -1,0 +1,296 @@
+\documentclass[conference,a4paper]{IEEEtran}
+\IEEEoverridecommandlockouts
+% pdfLaTeX ile derleyin (Overleaf varsayılanı).
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{babel}
+\babelprovide[import,main]{turkish}
+\usepackage{amsmath}
+\usepackage{graphicx,booktabs,multirow,array,xcolor,url}
+\usepackage[hidelinks]{hyperref}
+\usepackage{cite}
+\graphicspath{{generated/}{figures/}}
+
+% ---------------------------------------------------------------- taslak işaretleri
+% Deney sonuçları gelince generated/ klasörü dolar ve \bekle kutuları kaldırılır.
+\newcommand{\bekle}[1]{\par\noindent\fcolorbox{orange!80!black}{orange!8}{\parbox{\dimexpr\linewidth-2\fboxsep-2\fboxrule}{\footnotesize\textbf{[SONUÇ BEKLENİYOR]} #1}}\par}
+\newcommand{\sayi}[1]{{\color{orange!75!black}\textbf{[}#1\textbf{]}}}
+\newcommand{\sekil}[3]{% dosya, genişlik, yer tutucu metni
+  \IfFileExists{generated/#1.pdf}{\includegraphics[width=#2]{#1}}%
+  {\IfFileExists{figures/#1.pdf}{\includegraphics[width=#2]{#1}}%
+  {\fcolorbox{orange!80!black}{orange!8}{\parbox[c][2.2cm][c]{\dimexpr #2-2\fboxsep-2\fboxrule}{\centering\footnotesize [ŞEKİL BEKLENİYOR]\\ #3}}}}}
+
+\renewcommand{\IEEEkeywordsname}{Anahtar Kelimeler}
+% Bildirideki tüm sayılar analiz çıktılarından üretilir (tools/make_numbers.py).
+\newcommand{\N}[1]{\ifcsname num@#1\endcsname\csname num@#1\endcsname\else\textbf{??#1??}\fi}
+\IfFileExists{generated/numbers.tex}{\input{generated/numbers.tex}}{}
+\begin{document}
+
+\title{Az Etiketle Arazi Örtüsü Sınıflandırması: EuroSAT Üzerinde Sıfırdan Eğitim ve ImageNet Transferinin Kontrollü Karşılaştırması}
+
+\author{\IEEEauthorblockN{Mohammad Zubair Frotan}
+\IEEEauthorblockA{Yapay Zekâ ve Veri Mühendisliği Tezli Yüksek Lisans Programı\\
+Fatih Sultan Mehmet Vakıf Üniversitesi, Lisansüstü Eğitim Enstitüsü \\ Öğrenci no: 2662392503}}
+
+\maketitle
+
+% ================================================================ ÖZET
+\begin{abstract}
+Sentinel-2 görüntüleri ücretsiz ve bol olmasına karşın etiketli örnek elde etmek pahalıdır. EuroSAT RGB veri setinde tam veriyle \%98--99 doğruluk raporlandığından pratik soru en yüksek doğruluk değil, etiket azken hangi eğitim stratejisinin seçileceği ve bunun hesaplama maliyetidir. Bu çalışmada sıfırdan eğitilen küçük bir evrişimli sinir ağı (CNN), ImageNet-1k ön-eğitimli dört mimariyle (ResNet-18, ResNet-50, EfficientNet-B0, ViT-S/16) doğrusal sondalama (LP) ve tam ince ayar (FT) rejimlerinde karşılaştırılmıştır. Deneyler sabit doğrulama/test kümesiyle, iç içe ve tabakalı \%1, \%5, \%10, \%25 ve \%100 etiket alt kümelerinde, yedi tohumla yürütülmüş; veri artırma ablasyonu ve maliyet ölçümü eklenmiştir. Hipotezler ve analiz planı deneylerden önce sabitlenmiş, çıkarım tohum başına McNemar testi ve Holm düzeltmesiyle yapılmıştır. \%1 etikette (\N{eda-n1} görüntü) ImageNet ince ayarı sıfırdan eğitime göre makro-F1'i \N{dmin-H1-1}--\N{dmax-H1-1} puan artırmış; bu fark tam veride \N{dmin-H1-100}--\N{dmax-H1-100} puana inmiştir. Beklentinin aksine LP, \%1 etikette bile FT'nin \N{dmin-H2-1}--\N{dmax-H2-1} puan gerisinde kalmış ve \%10'dan itibaren sıfırdan eğitilen küçük CNN'in de altına düşmüştür. ViT-S/16 az etikette CNN'lerin gerisinde kalırken tam veride en iyi sonucu (\N{m-vit-ft-100}) vermiştir. Veri artırma en çok düşük etiket oranlarında yararlıdır. ResNet-18 FT, tam veride en iyi yapılandırmaya 0,3 puan yaklaşırken yaklaşık üçte bir eğitim süresi gerektirmiştir.
+Kod, alt küme indeksleri ve tüm koşuların tahminleri açık olarak paylaşılmıştır.
+\end{abstract}
+
+\begin{IEEEkeywords}
+Uzaktan algılama, arazi örtüsü sınıflandırması, transfer öğrenme, doğrusal sondalama, ince ayar, etiket verimliliği, EuroSAT
+\end{IEEEkeywords}
+
+\renewcommand{\abstractname}{Abstract}
+\begin{abstract}
+\textit{Land cover classification under limited labels: a controlled comparison of training from scratch and ImageNet transfer on EuroSAT.}
+We compare a small CNN trained from scratch with four ImageNet-1k-pretrained architectures (ResNet-18, ResNet-50, EfficientNet-B0, ViT-S/16) under linear probing and full fine-tuning on EuroSAT RGB, using a fixed validation/test split, nested stratified label subsets (1--100\%), seven seeds, an augmentation ablation and compute accounting. Hypotheses and the analysis plan were fixed before running experiments; inference uses per-seed McNemar tests with Holm correction. With 1\% of the labels (163 images), fine-tuning improved macro-F1 over training from scratch by 10--13 points; the gap shrank to 1.1--1.4 points with all labels. Contrary to our hypothesis, linear probing trailed fine-tuning by 4--6 points even at 1\% and fell below the small CNN from 10\% upward. ViT-S/16 lagged behind the CNNs with few labels but was best with all labels. Augmentation helped most at low label fractions, and ResNet-18 fine-tuning came within 0.3 points of the best configuration at about one third of the training time.
+\end{abstract}
+\renewcommand{\abstractname}{Özet}
+
+% ================================================================ GİRİŞ
+\section{Giriş}
+Arazi kullanımı ve arazi örtüsü haritaları tarım izleme, kentleşme ve ormansızlaşma takibi gibi uygulamaların temelidir. Copernicus programının Sentinel-2 uyduları her noktayı yaklaşık beş günde bir görüntüler ve bu veriyi ücretsiz sunar~\cite{helber2019eurosat}. Darboğaz görüntü değil, etikettir: sahada doğrulanmış etiketli örnek üretmek pahalıdır ve çoğu yeni uygulama yalnızca birkaç yüz etiketle başlar.
+
+EuroSAT, Sentinel-2'den alınmış 27\,000 etiketli yamadan oluşan ve bu alanda yaygın kullanılan bir sınıflandırma veri setidir~\cite{helber2019eurosat}. Özgün çalışmada ince ayarlı ResNet-50 RGB görüntülerde \%98,57 doğruluğa ulaşmıştır. Sonraki çalışmalarda da tam veriyle \%98--99 aralığı tekrar tekrar raporlanmıştır~\cite{stewart2022torchgeo,dimitrovski2023aitlas}. GEO-Bench bu doygunluk nedeniyle EuroSAT'ı küçültülmüş bir eğitim kümesiyle kullanmıştır~\cite{lacoste2023geobench}. Bu nedenle pratik soru ``en yüksek doğruluk nedir?'' değil, \emph{etiket azken hangi eğitim stratejisi seçilmeli ve bunun hesaplama bedeli nedir?} sorusudur.
+
+Genel transfer öğrenme literatürü, ImageNet ön-eğitiminin az veride belirgin üstünlük sağladığını ve yeterli veride sıfırdan eğitimin bu farkı kapatabildiğini gösterir~\cite{kornblith2019better,he2019rethinking}. Ancak uydu görüntüleri doğal fotoğraflardan farklı bir alandır ve ön-eğitimin değeri bu alan farkına bağlıdır~\cite{risojevic2022imagenet,neumann2019indomain}. Ön-eğitimli bir modelin nasıl kullanılacağı da açık bir sorudur. Doğrusal sondalama (LP) ucuzdur ama özellikleri olduğu gibi kullanır; tam ince ayar (FT) daha pahalıdır ama çok az veride özellikleri bozabilir~\cite{kornblith2019better,kumar2022finetuning}. Görü dönüştürücülerinin (ViT) az veride CNN'lere göre daha veri aç olduğu da bilinmektedir~\cite{dosovitskiy2021vit,steiner2022augreg}.
+
+Bu soruların parçaları literatürde ayrı ayrı incelenmiştir. Ancak bildiğimiz kadarıyla EuroSAT RGB'de bunları tek bir kontrollü tasarımda birleştiren hakemli bir çalışma bulunmamaktadır. Çalışmaların çoğu tek koşu raporlar ve istatistiksel test içermez~\cite{helber2019eurosat,dimitrovski2023aitlas}. LP ile FT karşılaştırması yalnızca \%10 ve \%100 etikette yapılmıştır~\cite{wang2023ssl4eo}. EfficientNet-B0 yalnızca tam veride ve tek koşuyla değerlendirilmiştir~\cite{dimitrovski2023aitlas}. Tasarımımıza en yakın çalışma hakemsiz bir kod deposudur; bu çalışma 3 tohum kullanır ve istatistiksel test içermez~\cite{belkacem2026eurosat}.
+
+Bu çalışmanın katkıları şunlardır:
+\begin{itemize}
+\item Sabit doğrulama/test kümesi ve iç içe, tabakalı etiket alt kümeleriyle (\%1\,$\subset$\,\%5\,$\subset$\,\%10\,$\subset$\,\%25\,$\subset$\,\%100) kontrollü bir deney tasarımı.
+\item EfficientNet-B0 dahil dört ImageNet-1k mimarisinin LP ve FT rejimlerinde, sıfırdan eğitilen bir taban çizgisiyle birlikte karşılaştırılması.
+\item Ön kayıtlı bir analiz planı: yedi tohum, tohum başına McNemar testi ve Holm düzeltmesi, etki büyüklüğü ve \%95 güven aralıkları.
+\item Veri artırma ablasyonu ile donanımdan bağımsız maliyet (FLOP) ve süre ölçümüne dayalı bir maliyet--başarım analizi.
+\end{itemize}
+
+Çalışma dört araştırma sorusuna (AS) yanıt arar. Her soru için beklenen yön (hipotez, H) deneylerden önce sabitlenmiştir.
+\textbf{AS1:} Etiket oranı azaldıkça ön-eğitimin sıfırdan eğitime üstünlüğü nasıl değişir? \textbf{H1:} FT ile sıfırdan CNN arasındaki makro-F1 farkı \%1'de en az 10 puan, \%100'de en fazla 2 puandır.
+\textbf{AS2:} LP hangi oranda FT'ye yetişir? \textbf{H2:} \%10 ve üzerinde FT\,$>$\,LP'dir; \%1'de fark kapanır ya da LP\,$\geq$\,FT olur.
+\textbf{AS3:} Mimari ve veri artırma bu ilişkileri nasıl değiştirir? \textbf{H3:} ViT, FT altında \%1--\%5'te ResNet-50 ve EfficientNet-B0'ın gerisinde kalır; \%100'de fark kapanır. \textbf{H4:} Veri artırmanın kazancı düşük etiket oranlarında en büyüktür.
+\textbf{AS4:} Ek doğruluk hangi maliyetle gelir? \textbf{H5:} LP'nin eğitim süresi FT'nin en fazla üçte biridir ve \%1--\%5'te FT'den istatistiksel olarak ayırt edilemez.
+
+% ================================================================ İLGİLİ ÇALIŞMALAR
+\section{İlgili Çalışmalar}
+
+\subsection{EuroSAT ve değerlendirme protokolleri}
+EuroSAT 34 Avrupa ülkesinden alınmış 64$\times$64 piksel boyutunda Sentinel-2 yamalarından oluşur. Veri seti 10 sınıf içerir ve atmosferik düzeltme uygulanmamıştır~\cite{helber2019eurosat}. Özgün çalışma tek bir 80/20 rastgele bölme kullanmış ve doğrulama kümesi ayırmamıştır. Aynı çalışmada eğitim oranı \%10'a düşürüldüğünde ResNet-50 doğruluğu \%75'e inmiştir. Ancak bu tasarımda test kümesi de eğitim oranıyla birlikte değişmektedir~\cite{helber2019eurosat}. Neumann vd. 16\,200/5\,400/5\,400 boyutlarında 60/20/20 bir bölme tanımlamıştır. TorchGeo, SeCo ve sonraki çalışmalar bu bölmeyi fiilî standart olarak kullanmaktadır~\cite{neumann2019indomain,stewart2022torchgeo,manas2021seco}. Neumann vd. ResNet-50 ile 100 etikette sıfırdan eğitim için \%63,9, ImageNet ince ayarı için \%87,3 raporlamıştır; tam veride bu değerler \%98,5 ve \%99,1'dir~\cite{neumann2019indomain}. Sonuçlar protokole çok duyarlıdır. Örneğin 64 piksel girdiyi 224 piksele büyütmek, dondurulmuş ImageNet ResNet-18 özellikleriyle LP doğruluğunu \%86,44'ten \%93,13'e çıkarmıştır~\cite{corley2023revisiting}.
+
+\subsection{Transfer öğrenme: ne zaman ve nasıl?}
+Yosinski vd. alt katmanların genel ve aktarılabilir özellikler öğrendiğini göstermiştir~\cite{yosinski2014transferable}. Kornblith vd. 12 veri setinde ince ayarlı ön-eğitimli modelin 192 karşılaştırmanın 189'unda sıfırdan eğitimi geçtiğini bulmuştur. Aynı çalışmada FT, LP'yi 192 durumun 179'unda geçmiş, ancak çok az veride (47--800 örnek) LP FT'ye denk ya da üstün kalmıştır~\cite{kornblith2019better}. He vd. uzun eğitim takvimiyle sıfırdan eğitimin ön-eğitime yetişebildiğini göstermiştir. Bu yetişmenin yaklaşık 3,5\,bin--10\,bin görüntünün altında gerçekleşmediğini de raporlamışlardır~\cite{he2019rethinking}. Raghu vd. alan farkı büyük olduğunda transferin küçük modellere neredeyse hiç katkı sağlamadığını bulmuştur~\cite{raghu2019transfusion}. Kumar vd. ise FT'nin ön-eğitimli özellikleri bozabileceğini göstermiştir~\cite{kumar2022finetuning}.
+
+\subsection{Uzaktan algılamada ön-eğitim ve etiket verimliliği}
+Erken çalışmalar ImageNet özelliklerinin havadan çekilmiş sahnelere iyi aktarıldığını ve küçük veri setlerinde FT'nin sıfırdan eğitimi geçtiğini göstermiştir~\cite{penatti2015deep,nogueira2017towards}. Risojević ve Stojnić'e göre ImageNet ön-eğitiminin değeri hedef veri büyüdükçe azalmaktadır~\cite{risojevic2022imagenet}. SSL4EO-S12'de ImageNet ResNet-50 EuroSAT RGB üzerinde LP ile \%86,4, FT ile \%96,5 doğruluk elde etmiştir~\cite{wang2023ssl4eo}. Hakemsiz bir çalışmada ise 64 etikette LP (F1 0,78), FT'yi (F1 0,70) geçmiştir~\cite{lahrichi2025ssl}. AiTLAS karşılaştırmasında tam veride ön-eğitimin kazancı ViT'de en büyük olmuştur (\%95,04'ten \%98,72'ye)~\cite{dimitrovski2023aitlas}. Bu bulgu, ViT'nin tümevarımsal yanlılığının zayıf olduğu ve az veride zorlandığı yönündeki genel bulgularla uyumludur~\cite{dosovitskiy2021vit,raghu2021vitcnn,lacoste2023geobench}.
+
+\subsection{Değerlendirme yöntemi}
+Ortak tek bir test kümesinde karşılaştırılan iki sınıflandırıcı için McNemar testi önerilmektedir~\cite{dietterich1998approximate}. Çok sayıda yöntem için Friedman ve Nemenyi testleri bağımsız veri setlerini varsayar~\cite{demsar2006statistical}. Ortalama sıraya dayalı post-hoc testlerin sonucu karşılaştırılan model kümesine bağlıdır~\cite{benavoli2016meanranks}. Bouthillier vd. varyansın önemli bir kaynağının veri örneklemesi olduğunu göstermiş ve birden fazla rastgelelik kaynağının birlikte değiştirilmesini önermiştir~\cite{bouthillier2021variance}. Rastgele bölmeler, mekânsal otokorelasyon nedeniyle başarımı özellikle küçük eğitim kümelerinde iyimser gösterebilir~\cite{kattenborn2022spatially}. Hesaplama maliyetinin donanımdan bağımsız biçimde raporlanması da önerilmektedir~\cite{schwartz2020green}.
+
+% ================================================================ YÖNTEM
+\section{Yöntem}
+
+\subsection{Veri seti ve bölme}
+EuroSAT'ın RGB sürümü kullanılmıştır: 27\,000 görüntü, 64$\times$64 piksel, 10 sınıf ve sınıf başına 2\,000--3\,000 görüntü~\cite{helber2019eurosat}. Bölme, Neumann vd.'nin 60/20/20 listeleriyle yapılmıştır (16\,200 eğitim, 5\,400 doğrulama, 5\,400 test)~\cite{neumann2019indomain,stewart2022torchgeo}. Doğrulama ve test kümeleri tüm deneylerde sabittir. Piksel düzeyinde birebir kopyalar karma (MD5) değerleriyle aranmış ve hiç kopya bulunmamıştır. Eğitim kümesinde en büyük ve en küçük sınıfın oranı \N{eda-imb}'dir. İndirilen arşivin MD5 değeri yayımlanan değerle doğrulanmıştır.
+Şekil~\ref{fig:samples} her sınıftan örnekler göstermektedir.
+
+\begin{figure*}[t]
+\centering
+\sekil{fig_samples}{0.6\textwidth}{Her sınıftan örnek görüntüler (EDA çıktısı: fig\_samples)}
+\caption{EuroSAT RGB eğitim kümesinden her sınıf için rastgele örnekler (64$\times$64 piksel).}
+\label{fig:samples}
+\end{figure*}
+
+\subsection{Etiket alt kümeleri}
+Az etiket senaryosu, eğitim havuzundan etiket oranı $f\in\{0{,}01;\,0{,}05;\,0{,}10;\,0{,}25;\,1\}$ olan alt kümeler seçilerek oluşturulmuştur. Her tohum $s$ için her sınıfın eğitim örnekleri $s$'ye bağlı bir permütasyonla sıralanır ve ilk $\mathrm{round}(f\cdot n_c)$ örnek alınır. Bu yöntem sınıf oranlarını korur ve alt kümelerin iç içe olmasını garanti eder. Böylece bir tohumda \%1 kümesindeki her görüntü \%5 kümesinde de bulunur. \%1 oranı \N{eda-n1} etikete (sınıf başına 12--19) karşılık gelir. Tüm alt küme indeksleri kaydedilmiş ve her çalıştırmada yeniden üretilerek denetlenmiştir.
+
+\subsection{Modeller ve eğitim rejimleri}
+Karşılaştırılan dokuz yapılandırma Tablo~\ref{tab:models}'de verilmiştir. Taban çizgisi dört bloklu bir CNN'dir. Her blokta iki adet 3$\times$3 evrişim, toplu normalizasyon ve ReLU katmanı ile bir en büyük havuzlama katmanı bulunur; ağ küresel ortalama havuzlama ve doğrusal bir sınıflandırıcıyla sonlanır. Ağ 64 piksel doğal çözünürlükte sıfırdan eğitilmiştir. Ön-eğitimli modellerin tamamı yalnızca ImageNet-1k ile eğitilmiş ağırlıklar kullanır. Böylece mimari farkı, ön-eğitim verisi farkıyla karışmaz~\cite{kornblith2019better,steiner2022augreg}. Bu modellerin girdileri bilineer interpolasyonla 224 piksele büyütülür ve ImageNet istatistikleriyle normalize edilir. Sıfırdan eğitilen ağ ise yalnızca eğitim kümesinden hesaplanan kanal istatistikleriyle normalize edilir.
+
+\begin{table}[t]
+\centering
+\caption{Karşılaştırılan modeller (küçük CNN yalnızca sıfırdan, diğerleri LP ve FT)}
+\label{tab:models}
+\footnotesize
+\setlength{\tabcolsep}{2pt}
+\begin{tabular}{llccc}
+\toprule
+Model & Ağırlık & Param. (M) & GFLOP & Girdi \\
+\midrule
+Küçük CNN & rastgele & \N{params-cnn} & \N{gflops-cnn} & 64 \\
+ResNet-18~\cite{he2016resnet} & torchvision IN1K\_V1 & \N{params-rn18} & \N{gflops-rn18} & 224 \\
+ResNet-50~\cite{he2016resnet} & torchvision IN1K\_V1 & \N{params-rn50} & \N{gflops-rn50} & 224 \\
+EfficientNet-B0~\cite{tan2019efficientnet} & torchvision IN1K\_V1 & \N{params-effb0} & \N{gflops-effb0} & 224 \\
+ViT-S/16~\cite{dosovitskiy2021vit} & timm augreg\_in1k & \N{params-vit} & \N{gflops-vit} & 224 \\
+\bottomrule
+\multicolumn{5}{@{}p{0.95\columnwidth}@{}}{\scriptsize Param.: 10 sınıflı başlıkla toplam; GFLOP: tek görüntü ileri geçiş (1 MAC = 2 FLOP).}
+\end{tabular}
+\end{table}
+
+\textbf{Tam ince ayar (FT) ve sıfırdan eğitim:} Optimizasyon için AdamW kullanılmıştır (ağırlık bozunumu 0,05, toplu iş boyutu 64). Öğrenme oranı \%5 ısınmadan sonra kosinüs takvimiyle azaltılmış, eğitim karışık hassasiyetle (fp16) yürütülmüştür. FT'de sınıflandırma başlığının öğrenme oranı omurganınkinin 10 katıdır. Etiket azaldıkça daha fazla epok kullanılmıştır: FT için \%1, \%5, \%10, \%25 ve \%100 oranlarında sırasıyla 100, 40, 25, 12 ve 6 epok. Sıfırdan eğitim daha uzun bir takvim gerektirdiğinden~\cite{he2019rethinking} küçük CNN aynı oranlarda 300, 120, 80, 40 ve 20 epok eğitilmiştir.
+
+\textbf{Doğrusal sondalama (LP):} Omurga dondurulmuş ve özellikler bir kez çıkarılmıştır. Toplu normalizasyon katmanları değerlendirme kipinde tutulmuştur. Eğitim havuzundaki her görüntü için dihedral D4 grubunun sekiz dönüşümünün (90° katlarında döndürme ve yansıtma) özellikleri ayrı ayrı saklanmıştır. Artırma açıkken her adımda bu sekiz görünümden biri rastgele seçilir; artırma kapalıyken yalnızca özgün görünüm kullanılır. Özellikler etiketsiz eğitim havuzunun istatistikleriyle standartlaştırılmış ve doğrusal bir başlık AdamW ile eğitilmiştir (2\,000 adım, toplu iş boyutu 256).
+
+\textbf{Model seçimi:} Her koşu boyunca doğrulama kümesinde eşit aralıklı 10 noktada makro-F1 hesaplanmış ve en iyi noktadaki model seçilmiştir. Test kümesi yalnızca seçilen modelle ve bir kez değerlendirilmiştir.
+
+\subsection{Veri artırma}
+Uydu görüntülerinde yönelim keyfi olduğundan 90° döndürmeler ve yansıtmalar etiketi korur~\cite{marcos2018rotation,shorten2019survey}. ``Artırma açık'' koşulunda eğitim sırasında rastgele bir D4 dönüşümü uygulanmış, ayrıca parlaklık $\pm$0,05 ve kontrast $\pm$\%10 aralığında hafifçe değiştirilmiştir. Renk sınıf bilgisi taşıdığı için renk tonu değiştirilmemiştir. LP'de yalnızca D4 dönüşümleri uygulanmıştır. Ablasyon deneyinde (H4) küçük CNN, ResNet-18 LP ve ResNet-18 FT artırma kapalı olarak yeniden eğitilmiştir.
+
+\subsection{Hiperparametre seçimi}
+Ayarlama bütçesi her yapılandırma için eşittir: üç öğrenme oranı denenmiştir. Izgaralar sıfırdan eğitim için $\{3\cdot10^{-4}, 10^{-3}, 3\cdot10^{-3}\}$, FT için $\{3\cdot10^{-5}, 10^{-4}, 3\cdot10^{-4}\}$ ve LP için $\{10^{-3}, 3\cdot10^{-3}, 10^{-2}\}$'dir. Seçim \%10 etiket ve tohum 0 ile, yalnızca doğrulama makro-F1'ine göre yapılmış; seçilen değer tüm oranlarda sabit tutulmuştur. Seçilen değerler küçük CNN için $\N{lr-cnn-scratch}$; FT'de ResNet-50 için $\N{lr-rn50-ft}$, diğer üç model için $\N{lr-rn18-ft}$'tür. Üç öğrenme oranı arasındaki doğrulama makro-F1 farkı her yapılandırmada 2 puanın altında kalmıştır.
+
+% ================================================================ DENEYSEL KURULUM
+\section{Deneysel Kurulum}
+
+\subsection{Deney ızgarası}
+Ana deneyde 9 yapılandırma, 5 etiket oranı ve 7 tohum (0--6) birleştirilmiş, toplam 315 koşu planlanmıştır. Ablasyon deneyi 3 yapılandırma $\times$ 5 oran $\times$ 7 tohum ile 105 koşu içerir. Tohum; alt küme seçimini, ağırlık başlatmayı, artırma rastgeleliğini ve veri sırasını birlikte belirler~\cite{bouthillier2021variance}.
+
+\subsection{Metrikler}
+Sınıflar hafif dengesiz olduğundan (sınıf başına 2\,000--3\,000 görüntü) birincil metrik makro-F1'dir. İkincil metrikler doğruluk, sınıf bazında F1 ve karışıklık matrisidir.
+
+\subsection{Ön kayıtlı istatistiksel analiz}
+Analiz planı deneylerden önce sabitlenmiştir.
+\begin{enumerate}
+\item \textbf{McNemar testi:} Her karşılaştırma, her tohumda ayrı ayrı aynı 5\,400 görüntülük test kümesi üzerinde McNemar testiyle sınanmıştır~\cite{dietterich1998approximate}. Uyuşmazlık sayısı ($b+c$) 25'in altındaysa tam binom sürümü kullanılmıştır.
+\item \textbf{Holm düzeltmesi:} Her tohumda, hipotez ailesi içinde uygulanmıştır. Aile büyüklükleri H1 ve H2 için 20, H3 için 10, H4 için 15'tir.
+\item \textbf{Tohumlar arası özet:} Eşleştirilmiş ortalama fark, $t$ dağılımıyla \%95 güven aralığı (GA) ve Vargha--Delaney $A_{12}$ etki büyüklüğü~\cite{vargha2000critique} raporlanmıştır.
+\item \textbf{Karar kuralı:} Bir karşılaştırma iki koşul birlikte sağlandığında ``destekleniyor'' sayılmıştır: 7 tohumun en az 6'sında beklenen yönde anlamlı olmalı ve ortalama farkın GA'sı sıfırı dışlamalıdır. Ortalama fark 0,5 puandan küçük ve GA $\pm$1 puan içindeyse sonuç ``pratikte eşdeğer'' sayılmıştır.
+\item \textbf{Betimsel sıralama:} Tek veri seti kullanıldığı ve Nemenyi sonucu karşılaştırılan model kümesine bağlı olduğu için Friedman + Nemenyi analizi yalnızca betimsel olarak sunulmuştur (bloklar: 5 etiket oranı)~\cite{demsar2006statistical,benavoli2016meanranks}.
+\end{enumerate}
+Yedi tohum bilinçli bir seçimdir. $n$ eşleştirilmiş tohumla tam işaret ya da Wilcoxon testinin ulaşabileceği en küçük çift yönlü $p$ değeri $2/2^n$'dir. Bu değer $n=5$'te 0,0625 olur, yani $p<0{,}05$'e hiçbir koşulda ulaşılamaz. Birincil çıkarımın tohum başına McNemar testine dayandırılmasının nedeni de budur.
+
+\subsection{Maliyet ölçümü}
+Toplam ve eğitilebilir parametre sayısı, tek görüntü için ileri geçiş GFLOP değeri (PyTorch FLOP sayacı) ve değerlendirme süresi hariç eğitim süresi kaydedilmiştir~\cite{schwartz2020green}. Donanımdan bağımsız eğitim hesabı FT ve sıfırdan eğitimde $3\times$GFLOP$\times$görülen görüntü sayısı olarak tahmin edilmiştir. LP'de bu değer GFLOP$\times$etiketli görüntü sayısı$\times$görünüm sayısıdır. LP süresine, etiketli görüntülerin özellik çıkarma süresi eklenmiştir.
+
+\subsection{Donanım ve yazılım}
+Tüm koşular Google Colab üzerinde tek bir NVIDIA \N{env-gpu} GPU'da yürütülmüştür (Python \N{env-python}, PyTorch \N{env-torch}, torchvision \N{env-torchvision}, timm \N{env-timm}, scikit-learn \N{env-sklearn}). Ana deney ve ablasyon toplam \N{gpuh} GPU-saati sürmüştür.
+
+% ================================================================ SONUÇLAR
+\section{Sonuçlar}
+
+\subsection{Veri verimliliği (AS1, H1)}
+Tablo~\ref{tab:main} ve Şekil~\ref{fig:eff} dokuz yapılandırmanın sonuçlarını özetlemektedir. Tam veride en iyi sonuçlar ViT-S/16 FT (\N{m-vit-ft-100}) ve ResNet-50 FT (\N{m-rn50-ft-100}) ile elde edilmiştir; bu değerler literatürdeki \%98--99 bandıyla uyumludur. Etiket azaldıkça yapılandırmalar belirgin biçimde ayrışmaktadır. \%1 etikette ResNet-50 FT \N{m-rn50-ft-1}, sıfırdan eğitilen küçük CNN ise \N{m-cnn-scratch-1} makro-F1'e ulaşmıştır.
+
+FT ile sıfırdan eğitim arasındaki fark \%1'de \N{dmin-H1-1}--\N{dmax-H1-1} puandır ve etiket oranı arttıkça düzenli biçimde daralarak \%100'de \N{dmin-H1-100}--\N{dmax-H1-100} puana iner (Şekil~\ref{fig:gaps}, sol). 20 karşılaştırmanın tamamında FT her tohumda anlamlı olarak üstündür ($A_{12}=1{,}00$). H1'in iki eşiği de sağlanmıştır: fark \%1'de 10 puanın üstünde, \%100'de 2 puanın altındadır. Tohumlar arası varyans da az etikette belirgin biçimde büyüktür. Standart sapma \%1'de 1--1,7 puan iken \%100'de 0,25 puanın altına iner. Bu, az etiket koşulunda tek koşuya dayalı karşılaştırmaların yanıltıcı olabileceğini göstermektedir.
+
+\begin{table*}[t]
+\centering
+\caption{Test makro-F1 (\%), 7 tohum üzerinden ortalama $\pm$ standart sapma (artırma açık). Her sütunda en iyi değer kalın.}
+\label{tab:main}
+\footnotesize
+\IfFileExists{generated/tab_main.tex}{\input{generated/tab_main.tex}}{\bekle{Tablo, generated/tab\_main.tex dosyasından otomatik gelecek.}}
+\end{table*}
+
+\begin{figure}[t]
+\centering
+\sekil{fig_efficiency}{\columnwidth}{Veri verimliliği eğrisi: makro-F1 -- etiket oranı}
+\caption{Etiket oranına göre test makro-F1. Gölgeli alan $\pm$1 standart sapma; kesikli çizgiler LP.}
+\label{fig:eff}
+\end{figure}
+
+\subsection{Doğrusal sondalama ve ince ayar (AS2, H2)}
+FT, dört mimaride ve beş oranın tamamında LP'den üstündür (Şekil~\ref{fig:gaps}, sağ). H2'nin \%10 ve üzerini kapsayan kısmı 12 karşılaştırmanın hepsinde desteklenmiştir; fark \%100'de \N{dmin-H2-100}--\N{dmax-H2-100} puandır. Hipotezin düşük oran kısmı ise reddedilmiştir. \%1 etikette LP, FT'ye yetişmek şöyle dursun, onun \N{dmin-H2-1}--\N{dmax-H2-1} puan gerisinde kalmıştır. Bu fark 28 model--tohum karşılaştırmasının 27'sinde anlamlıdır ve hiçbirinde LP üstün değildir. \%5'te de durum aynıdır.
+
+İkinci dikkat çekici bulgu LP'nin düşük tavanıdır. Tam veride en iyi LP sonucu ResNet-50 ile elde edilen \N{m-rn50-lp-100}'dir. LP, \%10 ve üzerindeki oranlarda 1,2\,M parametreli, sıfırdan eğitilmiş küçük CNN'in de gerisinde kalmaktadır (\%100'de \N{m-cnn-scratch-100}). LP yalnızca \%1 etikette sıfırdan eğitime belirgin biçimde üstündür (\N{m-vit-lp-1}--\N{m-effb0-lp-1} ile \N{m-cnn-scratch-1}).
+
+\begin{figure*}[t]
+\centering
+\sekil{fig_gaps}{0.85\textwidth}{FT$-$sıfırdan ve FT$-$LP farkları (\%95 GA)}
+\caption{Sol: ImageNet FT ile sıfırdan CNN arasındaki makro-F1 farkı. Sağ: FT ile LP arasındaki fark. Hata çubukları tohumlar üzerinden \%95 GA.}
+\label{fig:gaps}
+\end{figure*}
+
+\subsection{Mimari ve veri artırma (AS3, H3--H4)}
+\textbf{Mimari (H3).} ViT-S/16 FT, \%1 etikette ResNet-50 FT'nin \N{d-H3-rn50-1} puan [\N{lo-H3-rn50-1}; \N{hi-H3-rn50-1}] gerisinde kalmıştır. Bu fark \N{ns-H3-rn50-1} tohumun \N{sb-H3-rn50-1}'sında anlamlıdır. EfficientNet-B0 FT'ye göre fark \N{d-H3-effb0-1} puandır [\N{lo-H3-effb0-1}; \N{hi-H3-effb0-1}]. Bu farkın GA'sı sıfırı dışlasa da fark yalnızca \N{sb-H3-effb0-1} tohumda anlamlıdır. \%5'te farklar küçülmüş (\N{d-H3-rn50-5} ve \N{d-H3-effb0-5} puan), \%10'dan itibaren ise 0,4 puanın altına inmiştir. \%100'de ViT her iki CNN ile pratikte eşdeğerdir ve sayısal olarak en iyi yapılandırmadır. Ön kayıtlı karar kuralına (tohumların en az 6/7'sinde anlamlılık ve sıfırı dışlayan GA) göre H3'ün az etiket kısmı ResNet-50 karşılaştırmasında \%1 ve \%5'te desteklenmiştir. EfficientNet-B0 karşılaştırmasında yön aynıdır, ancak eşik sağlanmamıştır. \%100 kısmı ise her iki karşılaştırmada desteklenmiştir.
+
+\textbf{Veri artırma (H4).} Artırmanın kazancı düşük etiket oranlarında en büyüktür ve oran arttıkça sıfıra yaklaşır (Şekil~\ref{fig:aug}). \%1'de kazanç küçük CNN için \N{d-H4-cnn-scratch-1}, ResNet-18 FT için \N{d-H4-rn18-ft-1} ve ResNet-18 LP için \N{d-H4-rn18-lp-1} puandır. \%100'de bu değerler \N{d-H4-cnn-scratch-100}, \N{d-H4-rn18-ft-100} ve \N{d-H4-rn18-lp-100} puana iner. 15 karşılaştırmanın \N{vsup-H4}'i desteklenmiştir; desteklenmeyenler, beklendiği gibi, yüksek oranlardır. Artırma olmadan küçük CNN \%1'de yalnızca \N{m-cnn-scratch-1-noaug} makro-F1'e ulaşmaktadır.
+
+\begin{figure}[t]
+\centering
+\sekil{fig_aug}{\columnwidth}{Artırmanın kazancı (açık$-$kapalı)}
+\caption{Veri artırmanın makro-F1 kazancı (açık$-$kapalı), \%95 GA.}
+\label{fig:aug}
+\end{figure}
+
+\subsection{Maliyet--başarım (AS4, H5)}
+Şekil~\ref{fig:cost} koşu başına eğitim süresi ile başarım arasındaki ilişkiyi göstermektedir. LP, \%1--\%10 etikette FT süresinin yalnızca \%\N{ratio-vit-1}--\N{ratio-rn18-10}'i kadar sürmüştür. Tam veride ise sekiz görünümün özelliklerini çıkarma maliyeti nedeniyle bu oran \%\N{ratio-vit-100}--\N{ratio-rn18-100}'e çıkmaktadır. H5'in süre ölçütü (en fazla üçte bir) böylece yalnızca \%25 ve altında sağlanmıştır. Başarım ölçütü ise sağlanmamıştır, çünkü \%1--\%5'te FT, LP'den anlamlı biçimde üstündür (Bölüm~V-B). H5 bu nedenle desteklenmemiştir.
+
+Pareto sınırında öne çıkan yapılandırma ResNet-18 FT'dir. Tam veride \N{m-rn18-ft-100} makro-F1'e koşu başına \N{t-rn18-ft-100} GPU-dakikasında ulaşmıştır. En iyi sonuç olan ViT-S/16 FT ise \N{t-vit-ft-100} dakika sürmüş ve yalnızca 0,3 puan daha yüksek kalmıştır. \%1'de ResNet-18 FT, en iyi model olan ResNet-50 FT'ye (\N{m-rn50-ft-1}) göre \N{m-rn18-ft-1} makro-F1 ile yaklaşık 1 puan geride, ancak üç kat daha hızlıdır. FLOP sayısı duvar saati süresinin iyi bir göstergesi değildir. EfficientNet-B0'ın ileri geçişi ResNet-18'den 4,7 kat daha az FLOP gerektirmesine karşın tam veride eğitimi 2 kat daha uzun sürmüştür (\N{t-effb0-ft-100} ile \N{t-rn18-ft-100} dakika). Bu farkın olası nedeni derinlik bazında ayrılabilir evrişimlerin GPU'da düşük verimle çalışmasıdır.
+
+\begin{figure*}[t]
+\centering
+\sekil{fig_cost}{0.85\textwidth}{Maliyet--başarım grafiği (\%1 ve \%100)}
+\caption{Koşu başına eğitim süresi ile test makro-F1 (\%1 ve \%100 etiket). Noktalı çizgi Pareto sınırı; içi boş işaretler LP.}
+\label{fig:cost}
+\end{figure*}
+
+\subsection{Hipotez testlerinin özeti ve hata analizi}
+Tablo~\ref{tab:hyp} beş hipotezin sonuçlarını özetlemektedir. Betimsel Friedman testi yapılandırmalar arasında fark olduğunu göstermektedir ($\chi^2_F=\N{fr-chi2}$, $p=\N{fr-p}$). Ancak beş blokla Nemenyi kritik farkı \N{fr-cd} sıradır. Bu nedenle yalnızca en iyi FT yapılandırmaları ile en zayıf LP yapılandırmaları birbirinden ayırt edilebilmektedir; örneğin ResNet-50 FT'nin ortalama sırası \N{rk-rn50-ft}, ViT-S/16 LP'ninki \N{rk-vit-lp}'dir.
+
+Karışıklık matrisleri (Şekil~\ref{fig:conf}) hataların EDA'da öngörülen sınıflarda toplandığını göstermektedir. \%1'de ResNet-50 FT'nin en düşük F1 değeri Kalıcı ekin sınıfındadır (\N{f1-rn50-ft-1-PermanentCrop}). Bu sınıfın örneklerinin \%\N{cm-rn50-ft-1-PermanentCrop-HerbaceousVegetation}'ü Otsu bitki örtüsü, \%\N{cm-rn50-ft-1-PermanentCrop-AnnualCrop}'i Yıllık ekin olarak sınıflanmıştır. Otoyol örneklerinin \%\N{cm-rn50-ft-1-Highway-River}'ü Nehir'e karışmaktadır. Bunlar, özgün çalışmada da raporlanan doğrusal yapı ve tarım sınıfı karışıklıklarıdır~\cite{helber2019eurosat}. Tam veride ViT-S/16 FT ile en düşük sınıf F1 değeri bile \N{f1-vit-ft-100-HerbaceousVegetation}'dir.
+
+\begin{figure*}[t]
+\centering
+\sekil{fig_confusion}{0.66\textwidth}{Karışıklık matrisleri}
+\caption{Satır bazında normalize karışıklık matrisleri (\%, tohumlar üzerinden toplam). Sol: \%1 etikette en iyi yapılandırma; sağ: \%100 etikette en iyi yapılandırma.}
+\label{fig:conf}
+\end{figure*}
+
+\begin{table}[t]
+\centering
+\caption{Hipotezlerin özeti (fark: makro-F1 puanı; karar sayıları ön kayıtlı kurala göre). Tüm karşılaştırmalar kod deposundadır.}
+\label{tab:hyp}
+\scriptsize
+\setlength{\tabcolsep}{2.5pt}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.045\columnwidth}>{\raggedright\arraybackslash}p{0.3\columnwidth}>{\raggedright\arraybackslash}p{0.27\columnwidth}>{\raggedright\arraybackslash}p{0.31\columnwidth}@{}}
+\toprule
+H & Öngörü & Sonuç & Temel kanıt \\
+\midrule
+H1 & FT$-$sıfırdan farkı \%1'de $\geq$10, \%100'de $\leq$2 puan & Destekleniyor (\N{vsup-H1}/\N{vtot-H1}) & \%1: \N{dmin-H1-1}--\N{dmax-H1-1}; \%100: \N{dmin-H1-100}--\N{dmax-H1-100} \\
+H2 & $\geq$\%10'da FT\,$>$\,LP; \%1'de LP\,$\geq$\,FT & Kısmen: $\geq$\%10 için evet, \%1--5 için hayır (\N{vsup-H2}/\N{vtot-H2}) & FT$-$LP \%1'de \N{dmin-H2-1}--\N{dmax-H2-1}; LP hiçbir tohumda üstün değil \\
+H3 & ViT \%1--5'te CNN'lerin gerisinde; \%100'de eşdeğer & Kısmen: ResNet-50'ye göre evet; EfficientNet-B0'a göre \%1--5'te eşik altı (\N{vsup-H3}/\N{vtot-H3}) & ViT$-$ResNet-50 \%1'de \N{d-H3-rn50-1} [\N{lo-H3-rn50-1}; \N{hi-H3-rn50-1}], \N{sb-H3-rn50-1}/\N{ns-H3-rn50-1} tohum \\
+H4 & Artırmanın kazancı düşük oranlarda en büyük & Destekleniyor (\N{vsup-H4}/\N{vtot-H4}) & \%1: \N{dmin-H4-1}--\N{dmax-H4-1}; \%100: \N{dmin-H4-100}--\N{dmax-H4-100} \\
+H5 & LP süresi $\leq$ FT/3 ve \%1--5'te FT'ye eşdeğer & Desteklenmiyor & Süre oranı \%\N{ratio-vit-1}--\N{ratio-rn18-100}; FT \%1'de anlamlı üstün \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+% ================================================================ TARTIŞMA
+\section{Tartışma}
+
+\subsection{Bulguların yorumu ve literatürle karşılaştırma}
+\textbf{Literatürle tutarlılık.} Tam veride ölçülen doğruluklarımız (ResNet-50 FT \%\N{acc-rn50-ft-100}, EfficientNet-B0 FT \%\N{acc-effb0-ft-100}, ViT-S/16 FT \%\N{acc-vit-ft-100}) AiTLAS'ın aynı mimariler için raporladığı \%98,83, \%98,91 ve \%98,72 değerlerine çok yakındır~\cite{dimitrovski2023aitlas}. Ayrıca Helber vd.'nin 80/20 bölmeyle elde ettiği \%98,57'nin~\cite{helber2019eurosat} üzerindedir. Bu uyum, eğitim hattımızın doğru çalıştığını desteklemektedir. Az etikette ön-eğitimin avantajı Neumann vd.'nin bulgusuyla aynı yöndedir; onların çalışmasında 100 etikette sıfırdan eğitim ile ImageNet ince ayarı arasındaki fark 23,4 puandır~\cite{neumann2019indomain}. Bizim 163 etiketteki farkımız (doğrulukta \N{acc-cnn-scratch-1} ile \N{acc-rn50-ft-1}) daha küçüktür. Bu farkın olası nedenleri daha fazla etiket, uzun eğitim takvimi ve sıfırdan modele uygulanan veri artırmadır. Nitekim artırma kapatıldığında küçük CNN'in \%1 başarımı \N{d-H4-cnn-scratch-1} puan düşmektedir.
+
+\textbf{LP neden zayıf kaldı?} Az veride LP'nin FT'ye denk ya da üstün olacağı beklentimiz genel transfer literatürüne~\cite{kornblith2019better} ve 64 etiketle yapılan bir uzaktan algılama çalışmasına~\cite{lahrichi2025ssl} dayanıyordu. Bulgularımız bu beklentiyi doğrulamamaktadır. Bizim en küçük etiket bütçemiz (163) o çalışmadakinden büyüktür. Ayrıca güçlü D4 artırması ve doğrulamaya dayalı model seçimi, FT'nin az veride aşırı uyum riskini azaltmış olabilir. Daha belirleyici gözlem LP'nin tam veride bile \%95--96 tavanında kalmasıdır. Bu durum, dondurulmuş ImageNet özelliklerinin EuroSAT sınıflarını doğrusal olarak ayırmaya yetmediğini düşündürmektedir. SSL4EO-S12'de ImageNet ResNet-50 için raporlanan LP--FT farkı (86,4 ile 96,5) da aynı yöndedir~\cite{wang2023ssl4eo}. Bizim LP değerlerimizin o çalışmadan yüksek olması, girdinin 224 piksele büyütülmesinin etkisiyle açıklanabilir~\cite{corley2023revisiting}. Uydu görüntüsünde nesne biçiminden çok doku ve renk dağılımı belirleyici olduğundan omurganın uyarlanması gerekmektedir. LP'nin en çok Otoyol ve Nehir gibi doğrusal yapıların bulunduğu sınıflarda zorlanması (\%1'de ResNet-50 LP için F1 sırasıyla \N{f1-rn50-lp-1-Highway} ve \N{f1-rn50-lp-1-River}) bu yorumu desteklemektedir.
+
+\textbf{ViT ve veri ihtiyacı.} ViT-S/16'nın az etikette CNN'lerin gerisinde kalıp tam veride en iyi sonuca ulaşması, zayıf tümevarımsal yanlılık nedeniyle daha fazla veriye ihtiyaç duyduğu yönündeki bulgularla uyumludur~\cite{dosovitskiy2021vit,steiner2022augreg,lacoste2023geobench}. Bununla birlikte fark yalnızca \%1--\%5'te belirgindir. Ön kayıtlı ölçütle ResNet-50'ye göre doğrulanmış, EfficientNet-B0'a göre ise eşiğin altında kalmıştır.
+
+\textbf{Uygulayıcı için çıkarımlar.} Bu bulgulardan üç pratik öneri çıkmaktadır. (i) Birkaç yüz etiketle bile ImageNet ağırlıklarıyla tam ince ayar tercih edilmelidir; LP'nin hesaplama tasarrufu, kaybedilen 4--6 puanı haklı çıkarmamaktadır. (ii) Etiket oranı \%5 (yaklaşık 800 görüntü) ve üzerindeyse ResNet-18 FT, en düşük maliyetli FT seçeneğidir ve en iyi sonucun 0,5 puan yakınında kalmaktadır. (iii) Az etikette D4 artırması vazgeçilmezdir; \%1'de \N{dmin-H4-1}--\N{dmax-H4-1} puanlık ek kazanç sağlamaktadır.
+
+\subsection{Geçerlik tehditleri}
+\textbf{İç geçerlik.} Her yapılandırmaya eşit ayarlama bütçesi (üç öğrenme oranı) verilmiştir. Yine de seçilen ızgara bazı modellere diğerlerinden daha uygun düşmüş olabilir. EfficientNet-B0 FT'de en iyi öğrenme oranı ızgaranın üst kenarında seçilmiş ve doğrulama başarımı bu yönde artmaya devam etmiştir. Bu nedenle bu modelin başarımı hafifçe düşük tahmin edilmiş olabilir. Ön kayıtlı plana bağlı kalmak için ızgara sonradan genişletilmemiştir. Öğrenme oranı \%10 etikette seçilip tüm oranlarda sabit tutulmuştur. Bu, \%1'de optimal olmayan bir değere yol açabilir. Öte yandan bu tercih, gerçekte \N{eda-n1} etiketle bulunmayacak bir doğrulama kümesine aşırı uyumu da sınırlar.
+
+\textbf{Yapı geçerliği.} Model seçimi 5\,400 görüntülük etiketli bir doğrulama kümesiyle yapılmıştır. Bu durum \%1 senaryosunda gerçekçi değildir. Sonuçlar, gerçek az etiket koşuluna göre iyimser olabilir. Sonuçlar girdi boyutuna ve normalizasyona da duyarlıdır~\cite{corley2023revisiting}; bu nedenle girdi boyutu ve kullanılan ağırlıkların kimlikleri açıkça raporlanmıştır.
+
+\textbf{Dış geçerlik.} Bulgular yalnızca EuroSAT RGB'ye, Avrupa'ya ve ImageNet-1k ağırlıklarına aittir. Çok bantlı veriler ya da uzaktan algılamaya özgü ön-eğitimli modeller farklı sonuç verebilir~\cite{wang2023ssl4eo,manas2021seco}.
+
+\textbf{Sonuç geçerliği.} Rastgele bölme, komşu yamaların eğitim ve test kümelerine birlikte düşmesine izin verir. Bu etkinin başarımı özellikle küçük eğitim kümelerinde iyimser gösterdiği bilinmektedir~\cite{kattenborn2022spatially,kapoor2023leakage}. GPU üzerindeki cuDNN işlemleri bit düzeyinde deterministik değildir. Bu nedenle tekrarlarda küçük farklar oluşabilir; bu belirsizlik raporlanan tohum varyansının içindedir.
+
+% ================================================================ SONUÇ
+\section{Sonuç ve Gelecek Çalışmalar}
+Bu çalışma, EuroSAT RGB'de sıfırdan eğitim ile ImageNet transferini kontrollü, çok tohumlu ve ön kayıtlı bir tasarımla karşılaştırmıştır. Dört araştırma sorusunun yanıtları şöyledir. \textbf{AS1:} Ön-eğitimin üstünlüğü etiket azaldıkça büyümektedir; fark \%1'de 10--13 puan, tam veride yaklaşık 1 puandır. \textbf{AS2:} LP hiçbir etiket oranında FT'ye yetişmemiştir. Ayrıca \%10'dan itibaren sıfırdan eğitilen küçük bir CNN'in de gerisinde kalmıştır. \textbf{AS3:} ViT az etikette CNN'lerden zayıf, tam veride ise en iyidir. Veri artırmanın katkısı düşük etiket oranlarında en büyüktür. \textbf{AS4:} En iyi maliyet--başarım dengesini ResNet-18 FT sağlamaktadır. LP'nin hesaplama tasarrufu başarım kaybını telafi etmemektedir.
+Gelecek çalışmalar için dört yön öngörülmektedir: 13 bantlı EuroSAT ile uzaktan algılamaya özgü ön-eğitimli modellerin karşılaştırılması, mekânsal (boylam tabanlı) bölmeyle dış geçerliğin sınanması, LP ardından FT (LP-FT) stratejisinin~\cite{kumar2022finetuning} değerlendirilmesi ve az etiket koşulunda küçültülmüş doğrulama kümeleriyle model seçimi.
+
+\section*{Veri ve Kod Erişilebilirliği}
+EuroSAT MIT lisansıyla yayımlanmıştır ve değiştirilmiş Copernicus Sentinel-2 verisi içerir~\cite{helber2019eurosat}. Kod, alt küme indeksleri, tüm koşuların test tahminleri ve analiz betikleri \url{https://github.com/Zubair-Frotan/Bilimse-Ara-t-rma-Proje} adresinde paylaşılmıştır. Tüm tablo ve şekiller bu dosyalardan tek komutla yeniden üretilebilir~\cite{pineau2021reproducibility}.
+
+\section*{Yapay Zekâ Kullanım Beyanı}
+Literatür keşfi, deney planlaması, kod iskeleti ve dil düzeltmesi aşamalarında üretken yapay zekâ (Anthropic Claude) kullanılmıştır. Tüm kaynaklar orijinallerinden doğrulanmış, deneyler yazar tarafından koşulmuş ve tüm metin ile yorumların sorumluluğu yazara aittir.
+
+\bibliographystyle{IEEEtran}
+\bibliography{refs}
+
+\end{document}

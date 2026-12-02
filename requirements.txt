@@ -1,0 +1,9 @@
+torch>=2.2
+torchvision>=0.17
+timm>=0.9.12
+numpy
+scipy>=1.11
+scikit-learn
+pandas
+matplotlib
+Pillow
