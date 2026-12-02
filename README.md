@@ -48,6 +48,20 @@ python -m src.analysis results
 - Tohum (0–6) alt küme seçimini, başlatmayı, artırmayı ve veri sırasını kontrol eder. GPU üzerindeki cuDNN işlemleri bit düzeyinde deterministik değildir; bu nedenle aynı tohum küçük farklar üretebilir.
 - Her koşunun test tahminleri `results/preds/` altında saklanır; tüm tablo ve şekiller `src/analysis.py` ile bu dosyalardan yeniden üretilir.
 
+### Bildirideki sonuçları yeniden üretme (GPU gerekmez)
+
+420 koşunun (315 ana deney + 105 ablasyon) tüm sonuçları, test tahminleri dahil,
+depo kökündeki `results.zip` dosyasındadır (dosya sayısı nedeniyle tek arşiv).
+
+```bash
+pip install numpy scipy pandas matplotlib
+unzip results.zip                              # results/ klasörü oluşur
+python -m src.analysis results                 # testler, tablolar, şekiller → results/analysis/
+python tools/update_paper.py results           # tablo ve şekilleri paper/generated/ altına kopyalar
+python tools/make_numbers.py results           # bildirideki tüm sayılar → paper/generated/numbers.tex
+cd paper && latexmk -pdf main.tex              # bildiri
+```
+
 ## Veri ve lisans
 
 EuroSAT (Helber vd., 2019), MIT lisansı; Copernicus Sentinel-2 verisi içerir. Ayrıntı: `DATA_CARD.md`.
